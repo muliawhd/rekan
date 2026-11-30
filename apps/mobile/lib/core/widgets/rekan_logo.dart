@@ -13,10 +13,10 @@ class RekanLogo extends StatelessWidget {
   });
 
   const RekanLogo.header({super.key})
-      : size = 34,
-        showWordmark = true,
-        showTagline = false,
-        horizontal = true;
+    : size = 34,
+      showWordmark = true,
+      showTagline = false,
+      horizontal = true;
 
   static const String assetPath = 'assets/images/rekan_logo.png';
 
@@ -41,15 +41,16 @@ class RekanLogo extends StatelessWidget {
     return Text.rich(
       TextSpan(
         style: TextStyle(
+          fontFamily: RekanPalette.fontFamily,
           fontSize: fontSize,
           fontWeight: FontWeight.w900,
-          letterSpacing: -0.8,
+          letterSpacing: -1.0,
           height: 1.05,
         ),
         children: const [
           TextSpan(
             text: 'Re',
-            style: TextStyle(color: RekanPalette.ink),
+            style: TextStyle(color: RekanPalette.deepTealDark),
           ),
           TextSpan(
             text: ':',
@@ -57,7 +58,7 @@ class RekanLogo extends StatelessWidget {
           ),
           TextSpan(
             text: 'kan',
-            style: TextStyle(color: RekanPalette.blue),
+            style: TextStyle(color: RekanPalette.deepTeal),
           ),
         ],
       ),

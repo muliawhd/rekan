@@ -9,10 +9,8 @@ import 'auth_gateway.dart';
 /// Any email (including random `@gmail.com`) registers immediately into `public.app_accounts`
 /// and persists across app restarts via FlutterSecureStorage.
 class DirectSupabaseAuthGateway implements AuthGateway {
-  DirectSupabaseAuthGateway(
-    this._client, {
-    FlutterSecureStorage? storage,
-  }) : _storage = storage ?? const FlutterSecureStorage();
+  DirectSupabaseAuthGateway(this._client, {FlutterSecureStorage? storage})
+    : _storage = storage ?? const FlutterSecureStorage();
 
   final SupabaseClient _client;
   final FlutterSecureStorage _storage;
@@ -75,10 +73,7 @@ class DirectSupabaseAuthGateway implements AuthGateway {
   Future<void> register(String email, String password) async {
     final rows = await _client.rpc(
       'rekan_register_account',
-      params: {
-        'p_email': email.trim(),
-        'p_password': password,
-      },
+      params: {'p_email': email.trim(), 'p_password': password},
     );
     final list = (rows as List).cast<Map<String, dynamic>>();
     if (list.isEmpty) {
@@ -93,10 +88,7 @@ class DirectSupabaseAuthGateway implements AuthGateway {
   Future<void> login(String email, String password) async {
     final rows = await _client.rpc(
       'rekan_login_account',
-      params: {
-        'p_email': email.trim(),
-        'p_password': password,
-      },
+      params: {'p_email': email.trim(), 'p_password': password},
     );
     final list = (rows as List).cast<Map<String, dynamic>>();
     if (list.isEmpty) {
@@ -122,4 +114,3 @@ class DirectSupabaseAuthGateway implements AuthGateway {
     _changes.close();
   }
 }
-

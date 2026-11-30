@@ -28,13 +28,14 @@ class RekanCollabTab extends StatefulWidget {
     required String intent,
     required String description,
     required String nextSessionLabel,
-  }) onCreateRoom;
+  })
+  onCreateRoom;
   final Future<void> Function(String taskId, bool isDone) onToggleTask;
   final Future<void> Function(String roomId, String title, String dueLabel)
-      onAddTask;
+  onAddTask;
   final Future<void> Function(String roomId, String body) onSendRoomMessage;
   final Future<void> Function(String invitationId, String status)
-      onUpdateInvitation;
+  onUpdateInvitation;
   final Future<void> Function() onRefresh;
 
   @override
@@ -57,11 +58,13 @@ class _RekanCollabTabState extends State<RekanCollabTab> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(ctx).viewInsets.bottom,
+          ),
           child: Container(
             decoration: const BoxDecoration(
               color: RekanPalette.surface,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
             ),
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
             child: SingleChildScrollView(
@@ -70,14 +73,14 @@ class _RekanCollabTabState extends State<RekanCollabTab> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text(
-                    'Buat Ruang Kolaborasi Baru',
+                    'Buat Group Baru',
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: titleCtrl,
                     decoration: const InputDecoration(
-                      hintText: 'Nama ruang (mis. Study Group Basis Data)',
+                      hintText: 'Nama group (mis. Study Group Basis Data)',
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -90,19 +93,20 @@ class _RekanCollabTabState extends State<RekanCollabTab> {
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
-                    children: [
-                      ('study_group', 'Study Group'),
-                      ('competition', 'Tim Lomba'),
-                      ('research', 'Riset'),
-                    ].map((opt) {
-                      return ChoiceChip(
-                        label: Text(opt.$2),
-                        selected: intent == opt.$1,
-                        selectedColor: RekanPalette.lemon,
-                        onSelected: (_) =>
-                            setSheetState(() => intent = opt.$1),
-                      );
-                    }).toList(),
+                    children:
+                        [
+                          ('study_group', 'Study Group'),
+                          ('competition', 'Tim Lomba'),
+                          ('research', 'Riset'),
+                        ].map((opt) {
+                          return ChoiceChip(
+                            label: Text(opt.$2),
+                            selected: intent == opt.$1,
+                            selectedColor: RekanPalette.lemon,
+                            onSelected: (_) =>
+                                setSheetState(() => intent = opt.$1),
+                          );
+                        }).toList(),
                   ),
                   const SizedBox(height: 10),
                   TextField(
@@ -120,7 +124,8 @@ class _RekanCollabTabState extends State<RekanCollabTab> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  FilledButton(
+                  RekanGradientButton(
+                    label: 'Simpan Group',
                     onPressed: () async {
                       if (titleCtrl.text.trim().isEmpty) return;
                       Navigator.of(ctx).pop();
@@ -132,7 +137,6 @@ class _RekanCollabTabState extends State<RekanCollabTab> {
                         nextSessionLabel: schedCtrl.text.trim(),
                       );
                     },
-                    child: const Text('Simpan Ruang ke Supabase'),
                   ),
                 ],
               ),
@@ -170,7 +174,7 @@ class _RekanCollabTabState extends State<RekanCollabTab> {
             children: [
               const Expanded(
                 child: Text(
-                  'Kolaborasi & Ruang',
+                  'Group',
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w900,
@@ -178,24 +182,39 @@ class _RekanCollabTabState extends State<RekanCollabTab> {
                   ),
                 ),
               ),
-              FilledButton(
-                onPressed: _openCreateRoomSheet,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 38),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+              InkWell(
+                onTap: _openCreateRoomSheet,
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: RekanPalette.lemonYellowGradient,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: RekanPalette.lemonVivid),
+                  ),
+                  child: const Text(
+                    '+ Group',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: RekanPalette.lemonInk,
+                    ),
+                  ),
                 ),
-                child: const Text('+ Room'),
               ),
             ],
           ),
           const SizedBox(height: 12),
 
-          // Segment selector: Daftar Room vs Undangan
+          // Segment selector: Daftar Group vs Undangan
           Row(
             children: [
               Expanded(
                 child: _SegmentButton(
-                  label: 'Ruang (${widget.rooms.length})',
+                  label: 'Group (${widget.rooms.length})',
                   active: _segment == 0,
                   onTap: () => setState(() => _segment = 0),
                 ),
@@ -214,19 +233,19 @@ class _RekanCollabTabState extends State<RekanCollabTab> {
 
           if (_segment == 0) ...[
             if (widget.rooms.isEmpty)
-              const _EmptyCard('Belum ada ruang kolaborasi di Supabase.')
+              const _EmptyCard('Belum ada group di Supabase.')
             else
               ...widget.rooms.map((room) {
                 final doneCount = room.tasks.where((t) => t.isDone).length;
                 return InkWell(
                   onTap: () => _openRoomWorkspace(room),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(22),
                   child: Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(15),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: RekanPalette.surface,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(22),
                       border: Border.all(color: RekanPalette.border),
                       boxShadow: RekanPalette.cardShadow,
                     ),
@@ -237,13 +256,15 @@ class _RekanCollabTabState extends State<RekanCollabTab> {
                           children: [
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
+                                horizontal: 10,
+                                vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: RekanPalette.lemonTint,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: RekanPalette.lemonSoft),
+                                gradient: RekanPalette.lemonWhiteGradient,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: RekanPalette.lemonSoft,
+                                ),
                               ),
                               child: Text(
                                 room.courseCode,
@@ -289,17 +310,11 @@ class _RekanCollabTabState extends State<RekanCollabTab> {
                         const SizedBox(height: 10),
                         Row(
                           children: [
-                            _StatBadge(
-                              'Tugas $doneCount/${room.tasks.length}',
-                            ),
+                            _StatBadge('Tugas $doneCount/${room.tasks.length}'),
                             const SizedBox(width: 8),
-                            _StatBadge(
-                              'Materi ${room.materials.length}',
-                            ),
+                            _StatBadge('Materi ${room.materials.length}'),
                             const SizedBox(width: 8),
-                            _StatBadge(
-                              'Pesan ${room.messages.length}',
-                            ),
+                            _StatBadge('Pesan ${room.messages.length}'),
                             const Spacer(),
                             const Icon(
                               Icons.chevron_right_rounded,
@@ -320,12 +335,13 @@ class _RekanCollabTabState extends State<RekanCollabTab> {
             else
               ...widget.invitations.map(
                 (inv) => Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(14),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: RekanPalette.surface,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(22),
                     border: Border.all(color: RekanPalette.border),
+                    boxShadow: RekanPalette.cardShadow,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -344,14 +360,14 @@ class _RekanCollabTabState extends State<RekanCollabTab> {
                           ),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
+                              horizontal: 10,
+                              vertical: 4,
                             ),
                             decoration: BoxDecoration(
                               color: inv.status == 'accepted'
                                   ? RekanPalette.lemonTint
                                   : RekanPalette.blueTint,
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
                               inv.statusLabel,
@@ -428,7 +444,7 @@ class _RoomWorkspaceScreen extends StatefulWidget {
   final List<CollaborationRoom> Function() roomsProvider;
   final Future<void> Function(String taskId, bool isDone) onToggleTask;
   final Future<void> Function(String roomId, String title, String dueLabel)
-      onAddTask;
+  onAddTask;
   final Future<void> Function(String roomId, String body) onSendRoomMessage;
 
   @override
@@ -594,7 +610,7 @@ class _RoomWorkspaceScreenState extends State<_RoomWorkspaceScreen> {
                   child: TextField(
                     controller: _msgCtrl,
                     decoration: const InputDecoration(
-                      hintText: 'Tulis pesan ke ruang kolaborasi...',
+                      hintText: 'Tulis pesan ke group...',
                     ),
                   ),
                 ),
@@ -669,8 +685,7 @@ class _RoomWorkspaceScreenState extends State<_RoomWorkspaceScreen> {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  decoration:
-                      task.isDone ? TextDecoration.lineThrough : null,
+                  decoration: task.isDone ? TextDecoration.lineThrough : null,
                 ),
               ),
               subtitle: Text(
@@ -800,12 +815,13 @@ class _SegmentButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(999),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.symmetric(vertical: 11),
         decoration: BoxDecoration(
-          color: active ? RekanPalette.lemon : RekanPalette.surface,
-          borderRadius: BorderRadius.circular(10),
+          gradient: active ? RekanPalette.lemonYellowGradient : null,
+          color: active ? null : RekanPalette.surface,
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
             color: active ? RekanPalette.lemonVivid : RekanPalette.border,
           ),
@@ -831,10 +847,10 @@ class _StatBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
         color: RekanPalette.surfaceSubtle,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         text,
@@ -855,10 +871,10 @@ class _EmptyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: RekanPalette.surface,
-        borderRadius: BorderRadius.circular(14),
+        gradient: RekanPalette.lemonWhiteGradient,
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(color: RekanPalette.border),
       ),
       child: Text(
@@ -869,4 +885,3 @@ class _EmptyCard extends StatelessWidget {
     );
   }
 }
-

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/accessibility/accessibility_controller.dart';
 import '../../../core/theme/rekan_theme.dart';
 import '../../../core/widgets/rekan_logo.dart';
 import '../../auth/auth_controller.dart';
@@ -44,10 +47,30 @@ class _RekanWorkspaceShellState extends State<RekanWorkspaceShell> {
   List<CollaborationRoom> _rooms = const [];
   List<CourseDiscussionItem> _discussions = const [];
 
+  Future<void> _syncAccessibilityToRemote(
+    RekanAccessibilitySettings settings,
+  ) async {
+    await widget.repository.saveAccessibilitySettings(settings);
+    if (mounted) {
+      await _loadAll(silent: true);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    RekanAccessibilityController.instance.onSyncRemote =
+        _syncAccessibilityToRemote;
     _loadAll();
+  }
+
+  @override
+  void dispose() {
+    if (RekanAccessibilityController.instance.onSyncRemote ==
+        _syncAccessibilityToRemote) {
+      RekanAccessibilityController.instance.onSyncRemote = null;
+    }
+    super.dispose();
   }
 
   Future<void> _loadAll({bool silent = false}) async {
@@ -68,9 +91,10 @@ class _RekanWorkspaceShellState extends State<RekanWorkspaceShell> {
         widget.repository.fetchCourseDiscussions(),
       ]);
       if (!mounted) return;
+      final loadedProfile = results[1] as StudentProfile?;
       setState(() {
         _catalog = results[0] as RekanCatalog;
-        _myProfile = results[1] as StudentProfile?;
+        _myProfile = loadedProfile;
         _discoveryProfiles = results[2] as List<StudentProfile>;
         _bookmarkedIds = results[3] as Set<String>;
         _invitations = results[4] as List<InvitationItem>;
@@ -78,11 +102,17 @@ class _RekanWorkspaceShellState extends State<RekanWorkspaceShell> {
         _discussions = results[6] as List<CourseDiscussionItem>;
         _loading = false;
       });
+      if (!silent && loadedProfile != null) {
+        unawaited(
+          RekanAccessibilityController.instance.hydrateFromProfile(
+            loadedProfile.accessibilitySettings,
+          ),
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _loadError =
-            'Belum dapat memuat data dari Supabase. Periksa koneksi internet lalu coba lagi.';
+        _loadError = 'Belum dapat memuat data dari Supabase. Periksa koneksi internet lalu coba lagi.';
         _loading = false;
       });
     }
@@ -171,7 +201,19 @@ class _RekanWorkspaceShellState extends State<RekanWorkspaceShell> {
       nextSessionLabel: nextSessionLabel,
     );
     await _loadAll(silent: true);
-    _showNotice('Ruang kolaborasi "$title" berhasil dibuat.');
+    _showNotice('Group "$title" berhasil dibuat.');
+  }
+
+  Future<void> _handleAddMemberToRoom(
+    String roomId,
+    StudentProfile peer,
+  ) async {
+    await widget.repository.addMemberToRoom(roomId: roomId, peer: peer);
+    final groupTitle =
+        _rooms.where((r) => r.id == roomId).map((r) => r.title).firstOrNull ??
+        'Group';
+    await _loadAll(silent: true);
+    _showNotice('${peer.displayName} berhasil dimasukan ke $groupTitle.');
   }
 
   void _openDirectChatWith(StudentProfile peer) {
@@ -181,6 +223,8 @@ class _RekanWorkspaceShellState extends State<RekanWorkspaceShell> {
           peer: peer,
           repository: widget.repository,
           currentUserName: _currentUserName,
+          rooms: _rooms,
+          onAddMemberToRoom: _handleAddMemberToRoom,
         ),
       ),
     );
@@ -277,96 +321,105 @@ class _RekanWorkspaceShellState extends State<RekanWorkspaceShell> {
       );
     }
 
-    final pendingInvites =
-        _invitations.where((i) => i.status == 'pending').length;
+    final pendingInvites = _invitations
+        .where((i) => i.status == 'pending')
+        .length;
 
     return Scaffold(
       backgroundColor: RekanPalette.background,
-      body: SafeArea(
-        child: IndexedStack(
-          index: _tabIndex,
-          children: [
-            // Tab 1: Jelajah (03 DISCOVER)
-            RekanDiscoverTab(
-              profiles: _discoveryProfiles,
-              courses: _catalog.courses,
-              discussions: _discussions,
-              bookmarkedIds: _bookmarkedIds,
-              onToggleBookmark: _handleToggleBookmark,
-              onSendInvitation: _handleSendInvitation,
-              onCreateDiscussion: _handleCreateDiscussion,
-              onOpenSearch: () => setState(() => _tabIndex = 1),
-              onOpenCollab: () => setState(() => _tabIndex = 2),
-              onOpenChatWith: _openDirectChatWith,
-              onRefresh: () => _loadAll(silent: true),
-            ),
-            // Tab 2: Cari (03 DISCOVER)
-            RekanSearchTab(
-              profiles: _discoveryProfiles,
-              catalog: _catalog,
-              bookmarkedIds: _bookmarkedIds,
-              onToggleBookmark: _handleToggleBookmark,
-              onSendInvitation: _handleSendInvitation,
-              onOpenChatWith: _openDirectChatWith,
-            ),
-            // Tab 3: Kolaborasi (04 COLLAB)
-            RekanCollabTab(
-              rooms: _rooms,
-              invitations: _invitations,
-              currentUserName: _currentUserName,
-              onCreateRoom: _handleCreateRoom,
-              onToggleTask: (taskId, isDone) async {
-                await widget.repository.toggleTask(taskId, isDone);
-                await _loadAll(silent: true);
-              },
-              onAddTask: (roomId, title, dueLabel) async {
-                await widget.repository.addTask(
-                  roomId: roomId,
-                  title: title,
-                  dueLabel: dueLabel,
-                );
-                await _loadAll(silent: true);
-              },
-              onSendRoomMessage: (roomId, body) async {
-                await widget.repository.sendRoomMessage(
-                  roomId: roomId,
-                  senderName: _currentUserName,
-                  body: body,
-                );
-                await _loadAll(silent: true);
-              },
-              onUpdateInvitation: (id, status) async {
-                await widget.repository.updateInvitationStatus(id, status);
-                await _loadAll(silent: true);
-              },
-              onRefresh: () => _loadAll(silent: true),
-            ),
-            // Tab 4: Pesan (04 COLLAB)
-            RekanMessagesTab(
-              peers: _discoveryProfiles,
-              repository: widget.repository,
-              currentUserName: _currentUserName,
-            ),
-            // Tab 5: Profil (05 PROFILE)
-            RekanProfileTab(
-              profile: _myProfile,
-              userEmail: widget.repository.currentUserEmail,
-              onEditProfile: () => setState(() => _editingProfile = true),
-              onLogout: widget.authController.logout,
-              logoutBusy: widget.authController.busy,
-            ),
-          ],
+      body: RekanAuraBackdrop.soft(
+        child: SafeArea(
+          child: IndexedStack(
+            index: _tabIndex,
+            children: [
+              // Tab 1: Jelajah (03 DISCOVER)
+              RekanDiscoverTab(
+                profiles: _discoveryProfiles,
+                courses: _catalog.courses,
+                discussions: _discussions,
+                bookmarkedIds: _bookmarkedIds,
+                onToggleBookmark: _handleToggleBookmark,
+                onSendInvitation: _handleSendInvitation,
+                onCreateDiscussion: _handleCreateDiscussion,
+                onOpenSearch: () => setState(() => _tabIndex = 1),
+                onOpenCollab: () => setState(() => _tabIndex = 2),
+                onOpenChatWith: _openDirectChatWith,
+                onRefresh: () => _loadAll(silent: true),
+              ),
+              // Tab 2: Cari (03 DISCOVER)
+              RekanSearchTab(
+                profiles: _discoveryProfiles,
+                catalog: _catalog,
+                bookmarkedIds: _bookmarkedIds,
+                onToggleBookmark: _handleToggleBookmark,
+                onSendInvitation: _handleSendInvitation,
+                onOpenChatWith: _openDirectChatWith,
+                rooms: _rooms,
+                onAddMemberToRoom: _handleAddMemberToRoom,
+              ),
+              // Tab 3: Grup (04 GRUP)
+              RekanCollabTab(
+                rooms: _rooms,
+                invitations: _invitations,
+                currentUserName: _currentUserName,
+                onCreateRoom: _handleCreateRoom,
+                onToggleTask: (taskId, isDone) async {
+                  await widget.repository.toggleTask(taskId, isDone);
+                  await _loadAll(silent: true);
+                },
+                onAddTask: (roomId, title, dueLabel) async {
+                  await widget.repository.addTask(
+                    roomId: roomId,
+                    title: title,
+                    dueLabel: dueLabel,
+                  );
+                  await _loadAll(silent: true);
+                },
+                onSendRoomMessage: (roomId, body) async {
+                  await widget.repository.sendRoomMessage(
+                    roomId: roomId,
+                    senderName: _currentUserName,
+                    body: body,
+                  );
+                  await _loadAll(silent: true);
+                },
+                onUpdateInvitation: (id, status) async {
+                  await widget.repository.updateInvitationStatus(id, status);
+                  await _loadAll(silent: true);
+                },
+                onRefresh: () => _loadAll(silent: true),
+              ),
+              // Tab 4: Pesan (04 PESAN)
+              RekanMessagesTab(
+                peers: _discoveryProfiles,
+                repository: widget.repository,
+                currentUserName: _currentUserName,
+                rooms: _rooms,
+                onAddMemberToRoom: _handleAddMemberToRoom,
+              ),
+              // Tab 5: Profil (05 PROFILE)
+              RekanProfileTab(
+                profile: _myProfile,
+                userEmail: widget.repository.currentUserEmail,
+                onEditProfile: () => setState(() => _editingProfile = true),
+                onLogout: widget.authController.logout,
+                logoutBusy: widget.authController.busy,
+              ),
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: RekanPalette.surface,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           border: Border(top: BorderSide(color: RekanPalette.border)),
+          boxShadow: RekanPalette.softShadow,
         ),
         child: SafeArea(
           top: false,
           child: SizedBox(
-            height: 62,
+            height: 68,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
@@ -385,9 +438,9 @@ class _RekanWorkspaceShellState extends State<RekanWorkspaceShell> {
                   onTap: () => setState(() => _tabIndex = 1),
                 ),
                 _NavItem(
-                  icon: Icons.folder_outlined,
-                  activeIcon: Icons.folder_rounded,
-                  label: 'Kolaborasi',
+                  icon: Icons.groups_outlined,
+                  activeIcon: Icons.groups_rounded,
+                  label: 'Group',
                   badgeCount: pendingInvites,
                   active: _tabIndex == 2,
                   onTap: () => setState(() => _tabIndex = 2),
@@ -434,42 +487,53 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = active ? RekanPalette.blue : RekanPalette.muted;
+    final color = active ? RekanPalette.lemonInk : RekanPalette.muted;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(18),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Stack(
               clipBehavior: Clip.none,
               children: [
-                Icon(active ? activeIcon : icon, color: color, size: 23),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: active ? RekanPalette.lemonYellowGradient : null,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Icon(
+                    active ? activeIcon : icon,
+                    color: color,
+                    size: 22,
+                  ),
+                ),
                 if (badgeCount > 0)
                   Positioned(
-                    right: -8,
-                    top: -5,
+                    right: 2,
+                    top: -4,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 5,
                         vertical: 1,
                       ),
                       decoration: BoxDecoration(
-                        color: RekanPalette.lemon,
+                        color: RekanPalette.blue,
                         borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: RekanPalette.lemonVivid,
-                          width: 1,
-                        ),
                       ),
                       child: Text(
                         '$badgeCount',
                         style: const TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w800,
-                          color: RekanPalette.lemonInk,
+                          color: Colors.white,
                         ),
                       ),
                     ),
@@ -482,7 +546,7 @@ class _NavItem extends StatelessWidget {
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                color: color,
+                color: active ? RekanPalette.ink : RekanPalette.muted,
               ),
             ),
           ],
@@ -491,4 +555,3 @@ class _NavItem extends StatelessWidget {
     );
   }
 }
-

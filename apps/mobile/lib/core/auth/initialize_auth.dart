@@ -4,7 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/auth/direct_supabase_auth_gateway.dart';
 import '../config/app_config.dart';
 import 'secure_auth_storage.dart';
- 
+
 bool _supabaseInitialized = false;
 DirectSupabaseAuthGateway? _directGateway;
 

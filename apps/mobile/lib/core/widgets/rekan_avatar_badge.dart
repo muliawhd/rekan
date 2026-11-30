@@ -26,7 +26,9 @@ class RekanAvatarBadge extends StatelessWidget {
         .toList();
     if (parts.isEmpty) return 'RK';
     if (parts.length == 1) {
-      return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
+      return parts.first
+          .substring(0, parts.first.length >= 2 ? 2 : 1)
+          .toUpperCase();
     }
     return '${parts.first[0]}${parts[1][0]}'.toUpperCase();
   }
@@ -66,9 +68,16 @@ class RekanAvatarBadge extends StatelessWidget {
             child: Container(
               width: size * 0.25,
               height: size * 0.25,
-              constraints: const BoxConstraints(minWidth: 10, maxWidth: 14, minHeight: 10, maxHeight: 14),
+              constraints: const BoxConstraints(
+                minWidth: 10,
+                maxWidth: 14,
+                minHeight: 10,
+                maxHeight: 14,
+              ),
               decoration: BoxDecoration(
-                color: isOnline! ? RekanPalette.lemonVivid : RekanPalette.borderStrong,
+                color: isOnline!
+                    ? RekanPalette.lemonVivid
+                    : RekanPalette.borderStrong,
                 shape: BoxShape.circle,
                 border: Border.all(color: RekanPalette.surface, width: 2),
               ),
@@ -78,4 +87,3 @@ class RekanAvatarBadge extends StatelessWidget {
     );
   }
 }
-

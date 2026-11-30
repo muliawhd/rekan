@@ -53,7 +53,7 @@ class _AuthBoundaryState extends State<AuthBoundary>
         !controller.busy &&
         controller.gateway.userId != null &&
         controller.screen != AuthScreen.recovery) {
-      controller.restore();
+      controller.restore(silent: true);
     }
   }
 
@@ -76,7 +76,8 @@ class _AuthBoundaryState extends State<AuthBoundary>
       builder: (context, _) {
         final screen = controller.screen;
         return PopScope(
-          canPop: screen == AuthScreen.login ||
+          canPop:
+              screen == AuthScreen.login ||
               screen == AuthScreen.welcome ||
               screen == AuthScreen.authenticated,
           onPopInvokedWithResult: (didPop, _) {
@@ -96,42 +97,40 @@ class _AuthBoundaryState extends State<AuthBoundary>
               registration: true,
             ),
             AuthScreen.checking => const _SessionCheckingScreen(),
-            AuthScreen.authenticated => widget.rekanRepository != null
-                ? RekanWorkspaceShell(
-                    key: ValueKey(controller.gateway.userId),
-                    authController: controller,
-                    repository: widget.rekanRepository!,
-                  )
-                : (widget.profileRepository != null &&
+            AuthScreen.authenticated =>
+              widget.rekanRepository != null
+                  ? RekanWorkspaceShell(
+                      key: ValueKey(controller.gateway.userId),
+                      authController: controller,
+                      repository: widget.rekanRepository!,
+                    )
+                  : (widget.profileRepository != null &&
                         controller.gateway.userId != null)
-                    ? AcademicOnboardingBoundary(
-                        key: ValueKey(controller.gateway.userId),
-                        userId: controller.gateway.userId!,
-                        repository: widget.profileRepository!,
-                        authController: controller,
-                        catalog: widget.catalog,
-                      )
-                    : _InfoStateScreen(
-                        badge: 'SESI AKTIF',
-                        title: 'Terhubung ke Re:kan',
-                        description:
-                            'Akun terverifikasi. Repository Supabase belum terhubung pada konteks pengujian ini.',
-                        primaryLabel: 'Keluar dari Akun',
-                        onPrimary: controller.busy ? null : controller.logout,
-                      ),
+                  ? AcademicOnboardingBoundary(
+                      key: ValueKey(controller.gateway.userId),
+                      userId: controller.gateway.userId!,
+                      repository: widget.profileRepository!,
+                      authController: controller,
+                      catalog: widget.catalog,
+                    )
+                  : _InfoStateScreen(
+                      badge: 'SESI AKTIF',
+                      title: 'Terhubung ke Re:kan',
+                      description: 'Akun terverifikasi. Repository Supabase belum terhubung pada konteks pengujian ini.',
+                      primaryLabel: 'Keluar dari Akun',
+                      onPrimary: controller.busy ? null : controller.logout,
+                    ),
             AuthScreen.verification => _InfoStateScreen(
               badge: 'VERIFIKASI EMAIL',
               title: 'Periksa Emailmu',
-              description:
-                  'Kami telah mengirim tautan konfirmasi pendaftaran ke emailmu. Cek kotak masuk atau folder spam, lalu kembali masuk ke Re:kan.',
+              description: 'Kami telah mengirim tautan konfirmasi pendaftaran ke emailmu. Cek kotak masuk atau folder spam, lalu kembali masuk ke Re:kan.',
               primaryLabel: 'Kembali ke Masuk',
               onPrimary: () => controller.go(AuthScreen.login),
             ),
             AuthScreen.recovery => _InfoStateScreen(
               badge: 'PEMULIHAN AKUN',
               title: 'Pulihkan Akses Akun',
-              description:
-                  'Pemulihan kata sandi otomatis belum dikonfigurasi pada versi ini. Tidak ada email pemulihan yang dikirim. Hubungi pengelola Re:kan untuk bantuan.',
+              description: 'Pemulihan kata sandi otomatis belum dikonfigurasi pada versi ini. Tidak ada email pemulihan yang dikirim. Hubungi pengelola Re:kan untuk bantuan.',
               primaryLabel: controller.gateway.userId == null
                   ? 'Kembali ke Masuk'
                   : 'Keluar dari Sesi Pemulihan',

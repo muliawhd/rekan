@@ -14,11 +14,11 @@ class UniversityItem {
   final String city;
 
   factory UniversityItem.fromMap(Map<String, dynamic> map) => UniversityItem(
-        id: map['id'] as String,
-        name: (map['name'] as String?) ?? '',
-        shortName: (map['short_name'] as String?) ?? '',
-        city: (map['city'] as String?) ?? '',
-      );
+    id: map['id'] as String,
+    name: (map['name'] as String?) ?? '',
+    shortName: (map['short_name'] as String?) ?? '',
+    city: (map['city'] as String?) ?? '',
+  );
 }
 
 class CourseItem {
@@ -35,11 +35,11 @@ class CourseItem {
   final String category;
 
   factory CourseItem.fromMap(Map<String, dynamic> map) => CourseItem(
-        id: map['id'] as String,
-        code: (map['code'] as String?) ?? '',
-        name: (map['name'] as String?) ?? '',
-        category: (map['category'] as String?) ?? 'Umum',
-      );
+    id: map['id'] as String,
+    code: (map['code'] as String?) ?? '',
+    name: (map['name'] as String?) ?? '',
+    category: (map['category'] as String?) ?? 'Umum',
+  );
 }
 
 class SkillItem {
@@ -54,17 +54,14 @@ class SkillItem {
   final String category;
 
   factory SkillItem.fromMap(Map<String, dynamic> map) => SkillItem(
-        id: map['id'] as String,
-        name: (map['name'] as String?) ?? '',
-        category: (map['category'] as String?) ?? 'Umum',
-      );
+    id: map['id'] as String,
+    name: (map['name'] as String?) ?? '',
+    category: (map['category'] as String?) ?? 'Umum',
+  );
 }
 
 class ProfileSkillEntry {
-  const ProfileSkillEntry({
-    required this.skill,
-    required this.level,
-  });
+  const ProfileSkillEntry({required this.skill, required this.level});
 
   final SkillItem skill;
   final int level;
@@ -78,9 +75,9 @@ class RekanCatalog {
   });
 
   const RekanCatalog.empty()
-      : universities = const [],
-        courses = const [],
-        skills = const [];
+    : universities = const [],
+      courses = const [],
+      skills = const [];
 
   final List<UniversityItem> universities;
   final List<CourseItem> courses;
@@ -105,6 +102,7 @@ class StudentProfile {
     required this.studyMode,
     required this.preferredLanguage,
     required this.accessibilityNotes,
+    this.accessibilitySettings = const {},
     required this.visibility,
     required this.availabilityLabel,
     required this.isOnline,
@@ -129,6 +127,7 @@ class StudentProfile {
   final String studyMode; // online, in_person, hybrid
   final String preferredLanguage;
   final String accessibilityNotes;
+  final Map<String, dynamic> accessibilitySettings;
   final String visibility; // private, university, public
   final String availabilityLabel;
   final bool isOnline;
@@ -137,18 +136,18 @@ class StudentProfile {
   final List<ProfileSkillEntry> skills;
 
   String get intentLabel => switch (intent) {
-        'study_group' => 'Study Group',
-        'competition' => 'Tim Lomba',
-        'research' => 'Riset & TA',
-        'both' => 'Belajar & Lomba',
-        _ => 'Kolaborasi',
-      };
+    'study_group' => 'Study Group',
+    'competition' => 'Tim Lomba',
+    'research' => 'Riset & TA',
+    'both' => 'Belajar & Lomba',
+    _ => 'Kolaborasi',
+  };
 
   String get studyModeLabel => switch (studyMode) {
-        'online' => 'Online',
-        'in_person' => 'Tatap Muka',
-        _ => 'Hybrid',
-      };
+    'online' => 'Online',
+    'in_person' => 'Tatap Muka',
+    _ => 'Hybrid',
+  };
 
   String get semesterLabel => semester != null ? 'Smt $semester' : 'Mahasiswa';
 
@@ -198,6 +197,8 @@ class StudentProfile {
       studyMode: (map['study_mode'] as String?) ?? 'hybrid',
       preferredLanguage: (map['preferred_language'] as String?) ?? 'id',
       accessibilityNotes: (map['accessibility_notes'] as String?) ?? '',
+      accessibilitySettings:
+          (map['accessibility_settings'] as Map<String, dynamic>?) ?? const {},
       visibility: (map['visibility'] as String?) ?? 'public',
       availabilityLabel: (map['availability_label'] as String?) ?? 'Tersedia',
       isOnline: (map['is_online'] as bool?) ?? true,
@@ -268,10 +269,10 @@ class InvitationItem {
   final DateTime createdAt;
 
   String get statusLabel => switch (status) {
-        'accepted' => 'Diterima',
-        'declined' => 'Ditolak',
-        _ => 'Menunggu',
-      };
+    'accepted' => 'Diterima',
+    'declined' => 'Ditolak',
+    _ => 'Menunggu',
+  };
 
   factory InvitationItem.fromMap(Map<String, dynamic> map) {
     final target = map['profiles'] as Map<String, dynamic>?;
@@ -284,7 +285,8 @@ class InvitationItem {
       intent: (map['intent'] as String?) ?? 'study_group',
       goalNote: (map['goal_note'] as String?) ?? '',
       status: (map['status'] as String?) ?? 'pending',
-      createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '') ??
+      createdAt:
+          DateTime.tryParse((map['created_at'] as String?) ?? '') ??
           DateTime.now(),
     );
   }
@@ -306,12 +308,12 @@ class RoomTaskItem {
   final bool isDone;
 
   factory RoomTaskItem.fromMap(Map<String, dynamic> map) => RoomTaskItem(
-        id: map['id'] as String,
-        roomId: (map['room_id'] as String?) ?? '',
-        title: (map['title'] as String?) ?? '',
-        dueLabel: (map['due_label'] as String?) ?? 'Minggu ini',
-        isDone: (map['is_done'] as bool?) ?? false,
-      );
+    id: map['id'] as String,
+    roomId: (map['room_id'] as String?) ?? '',
+    title: (map['title'] as String?) ?? '',
+    dueLabel: (map['due_label'] as String?) ?? 'Minggu ini',
+    isDone: (map['is_done'] as bool?) ?? false,
+  );
 }
 
 class RoomMaterialItem {
@@ -335,7 +337,8 @@ class RoomMaterialItem {
       ? '${(fileSizeKb / 1024).toStringAsFixed(1)} MB'
       : '$fileSizeKb KB';
 
-  factory RoomMaterialItem.fromMap(Map<String, dynamic> map) => RoomMaterialItem(
+  factory RoomMaterialItem.fromMap(Map<String, dynamic> map) =>
+      RoomMaterialItem(
         id: map['id'] as String,
         roomId: (map['room_id'] as String?) ?? '',
         title: (map['title'] as String?) ?? '',
@@ -363,14 +366,15 @@ class RoomMessageItem {
   final DateTime createdAt;
 
   factory RoomMessageItem.fromMap(Map<String, dynamic> map) => RoomMessageItem(
-        id: map['id'] as String,
-        roomId: (map['room_id'] as String?) ?? '',
-        senderUserId: map['sender_user_id'] as String?,
-        senderName: (map['sender_name'] as String?) ?? 'Mahasiswa',
-        body: (map['body'] as String?) ?? '',
-        createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '') ??
-            DateTime.now(),
-      );
+    id: map['id'] as String,
+    roomId: (map['room_id'] as String?) ?? '',
+    senderUserId: map['sender_user_id'] as String?,
+    senderName: (map['sender_name'] as String?) ?? 'Mahasiswa',
+    body: (map['body'] as String?) ?? '',
+    createdAt:
+        DateTime.tryParse((map['created_at'] as String?) ?? '') ??
+        DateTime.now(),
+  );
 }
 
 class CollaborationRoom {
@@ -405,11 +409,12 @@ class CollaborationRoom {
         .whereType<Map<String, dynamic>>()
         .map(RoomMaterialItem.fromMap)
         .toList();
-    final messages = ((map['room_messages'] as List?) ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(RoomMessageItem.fromMap)
-        .toList()
-      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final messages =
+        ((map['room_messages'] as List?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(RoomMessageItem.fromMap)
+            .toList()
+          ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
     return CollaborationRoom(
       id: map['id'] as String,
@@ -449,7 +454,8 @@ class DirectMessageItem {
         peerProfileId: (map['peer_profile_id'] as String?) ?? '',
         senderName: (map['sender_name'] as String?) ?? 'Mahasiswa',
         body: (map['body'] as String?) ?? '',
-        createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '') ??
+        createdAt:
+            DateTime.tryParse((map['created_at'] as String?) ?? '') ??
             DateTime.now(),
       );
 }
@@ -485,7 +491,8 @@ class CourseDiscussionItem {
       authorName: (map['author_name'] as String?) ?? 'Mahasiswa',
       title: (map['title'] as String?) ?? '',
       body: (map['body'] as String?) ?? '',
-      createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '') ??
+      createdAt:
+          DateTime.tryParse((map['created_at'] as String?) ?? '') ??
           DateTime.now(),
     );
   }

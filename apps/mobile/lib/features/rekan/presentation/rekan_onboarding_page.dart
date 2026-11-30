@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/accessibility/accessibility_controller.dart';
 import '../../../core/theme/rekan_theme.dart';
 import '../../../core/widgets/rekan_logo.dart';
 import '../data/rekan_models.dart';
@@ -50,10 +51,22 @@ class _RekanOnboardingPageState extends State<RekanOnboardingPage> {
   final Set<String> _selectedSkillIds = {};
 
   static const _mbtiOptions = [
-    'INTJ', 'INTP', 'ENTJ', 'ENTP',
-    'INFJ', 'INFP', 'ENFJ', 'ENFP',
-    'ISTJ', 'ISFJ', 'ESTJ', 'ESFJ',
-    'ISTP', 'ISFP', 'ESTP', 'ESFP',
+    'INTJ',
+    'INTP',
+    'ENTJ',
+    'ENTP',
+    'INFJ',
+    'INFP',
+    'ENFJ',
+    'ENFP',
+    'ISTJ',
+    'ISFJ',
+    'ESTJ',
+    'ESFJ',
+    'ISTP',
+    'ISFP',
+    'ESTP',
+    'ESFP',
   ];
 
   @override
@@ -71,9 +84,10 @@ class _RekanOnboardingPageState extends State<RekanOnboardingPage> {
     _availabilityCtrl = TextEditingController(
       text: p?.availabilityLabel ?? 'Malam hari & akhir pekan',
     );
-    _accessibilityCtrl = TextEditingController(
-      text: p?.accessibilityNotes ?? '',
-    );
+    final prefilledA11y = (p?.accessibilityNotes ?? '').isNotEmpty
+        ? p!.accessibilityNotes
+        : RekanAccessibilityController.instance.settings.buildNotesSummary();
+    _accessibilityCtrl = TextEditingController(text: prefilledA11y);
 
     if (p != null) {
       _intent = p.intent;
@@ -162,8 +176,7 @@ class _RekanOnboardingPageState extends State<RekanOnboardingPage> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _error =
-              'Gagal menyimpan profil ke Supabase. Periksa koneksi lalu coba lagi.';
+          _error = 'Gagal menyimpan profil ke Supabase. Periksa koneksi lalu coba lagi.';
         });
       }
     } finally {
@@ -181,141 +194,150 @@ class _RekanOnboardingPageState extends State<RekanOnboardingPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: RekanPalette.surface,
-      body: SafeArea(
-        child: Column(
-          children: [
-            LinearProgressIndicator(
-              value: (_step + 1) / 4,
-              minHeight: 4,
-              color: RekanPalette.lemonVivid,
-              backgroundColor: RekanPalette.lemonSoft,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
-              child: Row(
-                children: [
-                  if (widget.onCancel != null)
-                    IconButton(
-                      tooltip: 'Tutup',
-                      onPressed: _saving ? null : widget.onCancel,
-                      icon: const Icon(Icons.close_rounded),
-                    )
-                  else
-                    const RekanLogo.header(),
-                  const Spacer(),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: RekanPalette.lemonTint,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: RekanPalette.lemonSoft),
-                    ),
-                    child: Text(
-                      'Langkah ${_step + 1} / 4',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: RekanPalette.lemonDark,
-                      ),
-                    ),
-                  ),
-                  if (widget.onLogout != null && widget.onCancel == null) ...[
-                    const SizedBox(width: 6),
-                    TextButton(
-                      onPressed: _saving ? null : widget.onLogout,
-                      style: TextButton.styleFrom(
-                        foregroundColor: RekanPalette.muted,
-                      ),
-                      child: const Text('Keluar'),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      backgroundColor: RekanPalette.background,
+      body: RekanAuraBackdrop.soft(
+        child: SafeArea(
+          child: Column(
+            children: [
+              Container(
+                decoration: const BoxDecoration(
+                  gradient: RekanPalette.lemonWhiteGradient,
+                ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      _stepTitles[_step],
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: RekanPalette.ink,
-                        letterSpacing: -0.3,
+                    LinearProgressIndicator(
+                      value: (_step + 1) / 4,
+                      minHeight: 5,
+                      color: RekanPalette.lemonVivid,
+                      backgroundColor: RekanPalette.yellowLight,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
+                      child: Row(
+                        children: [
+                          if (widget.onCancel != null)
+                            IconButton(
+                              tooltip: 'Tutup',
+                              onPressed: _saving ? null : widget.onCancel,
+                              icon: const Icon(Icons.close_rounded),
+                            )
+                          else
+                            const RekanLogo.header(),
+                          const Spacer(),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              gradient: RekanPalette.lemonYellowGradient,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              'Langkah ${_step + 1} / 4',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: RekanPalette.lemonInk,
+                              ),
+                            ),
+                          ),
+                          if (widget.onLogout != null &&
+                              widget.onCancel == null) ...[
+                            const SizedBox(width: 6),
+                            TextButton(
+                              onPressed: _saving ? null : widget.onLogout,
+                              style: TextButton.styleFrom(
+                                foregroundColor: RekanPalette.muted,
+                              ),
+                              child: const Text('Keluar'),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    if (_error != null) ...[
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: RekanPalette.dangerSoft,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFFECACA)),
-                        ),
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: RekanPalette.danger,
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (_step == 0) _buildStepIdentity(),
-                    if (_step == 1) _buildStepCampus(),
-                    if (_step == 2) _buildStepSkills(),
-                    if (_step == 3) _buildStepPreferencesReview(),
                   ],
                 ),
               ),
-            ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-              decoration: const BoxDecoration(
-                color: RekanPalette.surface,
-                border: Border(top: BorderSide(color: RekanPalette.border)),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        _stepTitles[_step],
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          color: RekanPalette.ink,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      if (_error != null) ...[
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: RekanPalette.dangerSoft,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFFECACA)),
+                          ),
+                          child: Text(
+                            _error!,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: RekanPalette.danger,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (_step == 0) _buildStepIdentity(),
+                      if (_step == 1) _buildStepCampus(),
+                      if (_step == 2) _buildStepSkills(),
+                      if (_step == 3) _buildStepPreferencesReview(),
+                    ],
+                  ),
+                ),
               ),
-              child: Row(
-                children: [
-                  if (_step > 0) ...[
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _saving
-                            ? null
-                            : () => setState(() {
+              Container(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                decoration: const BoxDecoration(
+                  color: RekanPalette.surface,
+                  border: Border(top: BorderSide(color: RekanPalette.border)),
+                ),
+                child: Row(
+                  children: [
+                    if (_step > 0) ...[
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: _saving
+                              ? null
+                              : () => setState(() {
                                   _error = null;
                                   _step--;
                                 }),
-                        child: const Text('Sebelumnya'),
+                          child: const Text('Sebelumnya'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      flex: 2,
+                      child: RekanGradientButton(
+                        label: _step < 3 ? 'Lanjut' : 'Simpan Profil',
+                        busy: _saving,
+                        busyLabel: 'Menyimpan ke Supabase...',
+                        onPressed: _step < 3 ? _next : _submit,
                       ),
                     ),
-                    const SizedBox(width: 10),
                   ],
-                  Expanded(
-                    flex: 2,
-                    child: FilledButton(
-                      onPressed: _saving
-                          ? null
-                          : (_step < 3 ? _next : _submit),
-                      child: Text(
-                        _saving
-                            ? 'Menyimpan ke Supabase...'
-                            : (_step < 3 ? 'Lanjut' : 'Simpan Profil'),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -352,6 +374,12 @@ class _RekanOnboardingPageState extends State<RekanOnboardingPage> {
           children: intents.map((item) {
             final selected = _intent == item.$1;
             return ChoiceChip(
+              showCheckmark: false,
+              avatar: Icon(
+                RekanPalette.iconForIntent(item.$1),
+                size: 16,
+                color: selected ? RekanPalette.lemonInk : RekanPalette.blue,
+              ),
               label: Text(item.$2),
               selected: selected,
               selectedColor: RekanPalette.lemon,
@@ -456,18 +484,20 @@ class _RekanOnboardingPageState extends State<RekanOnboardingPage> {
             final selected = _universityId == uni.id;
             return InkWell(
               onTap: () => setState(() => _universityId = uni.id),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(20),
               child: Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 13,
+                ),
                 decoration: BoxDecoration(
-                  color:
-                      selected ? RekanPalette.lemonTint : RekanPalette.surface,
-                  borderRadius: BorderRadius.circular(12),
+                  gradient: selected ? RekanPalette.lemonWhiteGradient : null,
+                  color: selected ? null : RekanPalette.surface,
+                  borderRadius: BorderRadius.circular(20),
                   border: Border.all(
                     color: selected ? RekanPalette.blue : RekanPalette.border,
-                    width: selected ? 1.8 : 1.0,
+                    width: selected ? 1.8 : 1.1,
                   ),
                 ),
                 child: Row(
@@ -547,22 +577,39 @@ class _RekanOnboardingPageState extends State<RekanOnboardingPage> {
                 }
               });
             },
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(20),
             child: Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
               decoration: BoxDecoration(
-                color: selected ? RekanPalette.lemonTint : RekanPalette.surface,
-                borderRadius: BorderRadius.circular(12),
+                gradient: selected ? RekanPalette.lemonWhiteGradient : null,
+                color: selected ? null : RekanPalette.surface,
+                borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: selected
                       ? RekanPalette.lemonVivid
                       : RekanPalette.border,
-                  width: selected ? 1.6 : 1.0,
+                  width: selected ? 1.6 : 1.1,
                 ),
               ),
               child: Row(
                 children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? RekanPalette.surface
+                          : RekanPalette.blueTint,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      RekanPalette.iconForSkill(skill.name),
+                      size: 19,
+                      color: RekanPalette.blue,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -587,8 +634,8 @@ class _RekanOnboardingPageState extends State<RekanOnboardingPage> {
                   ),
                   Icon(
                     selected
-                        ? Icons.check_box_rounded
-                        : Icons.check_box_outline_blank_rounded,
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
                     color: selected
                         ? RekanPalette.blue
                         : RekanPalette.borderStrong,
@@ -603,7 +650,8 @@ class _RekanOnboardingPageState extends State<RekanOnboardingPage> {
   }
 
   Widget _buildStepPreferencesReview() {
-    final uniName = widget.catalog.universities
+    final uniName =
+        widget.catalog.universities
             .where((u) => u.id == _universityId)
             .map((u) => u.name)
             .firstOrNull ??
@@ -616,19 +664,20 @@ class _RekanOnboardingPageState extends State<RekanOnboardingPage> {
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
-          children: [
-            ('online', 'Online'),
-            ('in_person', 'Tatap Muka'),
-            ('hybrid', 'Hybrid'),
-          ].map((m) {
-            final selected = _studyMode == m.$1;
-            return ChoiceChip(
-              label: Text(m.$2),
-              selected: selected,
-              selectedColor: RekanPalette.lemon,
-              onSelected: (_) => setState(() => _studyMode = m.$1),
-            );
-          }).toList(),
+          children:
+              [
+                ('online', 'Online'),
+                ('in_person', 'Tatap Muka'),
+                ('hybrid', 'Hybrid'),
+              ].map((m) {
+                final selected = _studyMode == m.$1;
+                return ChoiceChip(
+                  label: Text(m.$2),
+                  selected: selected,
+                  selectedColor: RekanPalette.lemon,
+                  onSelected: (_) => setState(() => _studyMode = m.$1),
+                );
+              }).toList(),
         ),
         const SizedBox(height: 14),
         const _Label('Jadwal Ketersediaan'),
@@ -648,8 +697,7 @@ class _RekanOnboardingPageState extends State<RekanOnboardingPage> {
           controller: _accessibilityCtrl,
           maxLines: 2,
           decoration: const InputDecoration(
-            hintText:
-                'Contoh: Lebih nyaman diskusi teks, transkrip, atau jadwal terstruktur',
+            hintText: 'Contoh: Lebih nyaman diskusi teks, transkrip, atau jadwal terstruktur',
           ),
         ),
         const SizedBox(height: 14),
@@ -657,27 +705,28 @@ class _RekanOnboardingPageState extends State<RekanOnboardingPage> {
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
-          children: [
-            ('public', 'Publik Mahasiswa'),
-            ('university', 'Satu Kampus'),
-            ('private', 'Privat'),
-          ].map((v) {
-            final selected = _visibility == v.$1;
-            return ChoiceChip(
-              label: Text(v.$2),
-              selected: selected,
-              selectedColor: RekanPalette.blueTint,
-              onSelected: (_) => setState(() => _visibility = v.$1),
-            );
-          }).toList(),
+          children:
+              [
+                ('public', 'Publik Mahasiswa'),
+                ('university', 'Satu Kampus'),
+                ('private', 'Privat'),
+              ].map((v) {
+                final selected = _visibility == v.$1;
+                return ChoiceChip(
+                  label: Text(v.$2),
+                  selected: selected,
+                  selectedColor: RekanPalette.blueTint,
+                  onSelected: (_) => setState(() => _visibility = v.$1),
+                );
+              }).toList(),
         ),
         const SizedBox(height: 20),
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: RekanPalette.background,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: RekanPalette.border),
+            gradient: RekanPalette.lemonWhiteGradient,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: RekanPalette.lemonSoft),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

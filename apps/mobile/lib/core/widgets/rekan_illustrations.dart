@@ -21,9 +21,7 @@ class CategoryVectorArt extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(
-        painter: _CategoryArtPainter(categoryId),
-      ),
+      child: CustomPaint(painter: _CategoryArtPainter(categoryId)),
     );
   }
 }
@@ -204,11 +202,7 @@ class _CategoryArtPainter extends CustomPainter {
 
 /// Crisp custom vector badge for Bento Cards.
 class BentoVectorEmblem extends StatelessWidget {
-  const BentoVectorEmblem({
-    super.key,
-    required this.kind,
-    this.size = 44,
-  });
+  const BentoVectorEmblem({super.key, required this.kind, this.size = 44});
 
   final String kind;
   final double size;

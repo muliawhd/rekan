@@ -1,13 +1,17 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/accessibility/accessibility_controller.dart';
 import '../../../core/theme/rekan_theme.dart';
 import '../../../core/widgets/rekan_avatar_badge.dart';
 import '../../../core/widgets/rekan_illustrations.dart';
 import '../../../core/widgets/rekan_logo.dart';
 import '../data/rekan_models.dart';
 
-/// 03 DISCOVER (Tab 1: Jelajah) — Intent-based Academic Discovery Deck +
-/// Open Course Discussion Hub, backed 100% by live Supabase Postgres data.
+/// 03 DISCOVER (Tab 1: Jelajah) — Interactive Left/Right Swipeable Academic Deck
+/// (dating-app swipe UX adapted for academic peers: project goal, icons, & skill pills)
+/// + Open Course Discussion Hub, backed 100% by live Supabase Postgres data.
 class RekanDiscoverTab extends StatefulWidget {
   const RekanDiscoverTab({
     super.key,
@@ -33,9 +37,10 @@ class RekanDiscoverTab extends StatefulWidget {
     StudentProfile target,
     String intent,
     String goalNote,
-  ) onSendInvitation;
+  )
+  onSendInvitation;
   final Future<void> Function(String courseId, String title, String body)
-      onCreateDiscussion;
+  onCreateDiscussion;
   final VoidCallback onOpenSearch;
   final VoidCallback onOpenCollab;
   final ValueChanged<StudentProfile> onOpenChatWith;
@@ -45,9 +50,50 @@ class RekanDiscoverTab extends StatefulWidget {
   State<RekanDiscoverTab> createState() => _RekanDiscoverTabState();
 }
 
-class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
+class _RekanDiscoverTabState extends State<RekanDiscoverTab>
+    with SingleTickerProviderStateMixin {
   String _intentFilter = 'all';
   int _deckIndex = 0;
+
+  // Interactive swipe card state
+  Offset _dragOffset = Offset.zero;
+  bool _isAnimatingOut = false;
+  late final AnimationController _swipeAnim;
+  Offset _animStartOffset = Offset.zero;
+  Offset _animEndOffset = Offset.zero;
+  VoidCallback? _onAnimComplete;
+
+  @override
+  void initState() {
+    super.initState();
+    _swipeAnim =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 260),
+        )..addListener(() {
+          setState(() {
+            _dragOffset = Offset.lerp(
+              _animStartOffset,
+              _animEndOffset,
+              Curves.easeOutCubic.transform(_swipeAnim.value),
+            )!;
+          });
+        });
+    _swipeAnim.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        final cb = _onAnimComplete;
+        _onAnimComplete = null;
+        _isAnimatingOut = false;
+        cb?.call();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _swipeAnim.dispose();
+    super.dispose();
+  }
 
   List<StudentProfile> get _filteredProfiles {
     return widget.profiles.where((p) {
@@ -56,94 +102,61 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
     }).toList();
   }
 
-  void _openInviteDialog(StudentProfile target) {
-    final noteCtrl = TextEditingController();
-    String selectedIntent =
-        target.intent == 'both' ? 'study_group' : target.intent;
+  void _animateCardTo(Offset target, {VoidCallback? onDone}) {
+    _animStartOffset = _dragOffset;
+    _animEndOffset = target;
+    _onAnimComplete = onDone;
+    _swipeAnim.forward(from: 0);
+  }
 
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-          child: Container(
-            decoration: const BoxDecoration(
-              color: RekanPalette.surface,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: RekanPalette.borderStrong,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Ajak Kolaborasi: ${target.displayName}',
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: RekanPalette.ink,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    ('study_group', 'Study Group'),
-                    ('competition', 'Tim Lomba'),
-                    ('research', 'Riset & TA'),
-                  ].map((opt) {
-                    final active = selectedIntent == opt.$1;
-                    return ChoiceChip(
-                      label: Text(opt.$2),
-                      selected: active,
-                      selectedColor: RekanPalette.lemon,
-                      onSelected: (_) =>
-                          setSheetState(() => selectedIntent = opt.$1),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: noteCtrl,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    hintText:
-                        'Tulis tujuan belajar/lomba & jadwal yang kamu usulkan...',
-                  ),
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () async {
-                    Navigator.of(ctx).pop();
-                    await widget.onSendInvitation(
-                      target,
-                      selectedIntent,
-                      noteCtrl.text.trim().isEmpty
-                          ? 'Yuk kolaborasi akademik sesuai mata kuliah & keahlian kita!'
-                          : noteCtrl.text.trim(),
-                    );
-                  },
-                  child: const Text('Kirim Undangan Kolaborasi'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+  void _triggerSwipeLeft() {
+    if (_isAnimatingOut) return;
+    _isAnimatingOut = true;
+    _animateCardTo(
+      const Offset(-460, 24),
+      onDone: () {
+        if (!mounted) return;
+        setState(() {
+          _dragOffset = Offset.zero;
+          _deckIndex++;
+        });
+      },
     );
+  }
+
+  void _triggerSwipeRight(StudentProfile candidate) {
+    if (_isAnimatingOut) return;
+    _isAnimatingOut = true;
+    _animateCardTo(
+      const Offset(460, -18),
+      onDone: () {
+        if (!mounted) return;
+        setState(() {
+          _dragOffset = Offset.zero;
+          _deckIndex++;
+        });
+        widget.onOpenChatWith(candidate);
+      },
+    );
+  }
+
+  void _onPanUpdate(DragUpdateDetails details) {
+    if (_isAnimatingOut) return;
+    setState(() {
+      _dragOffset += details.delta;
+    });
+  }
+
+  void _onPanEnd(DragEndDetails details, StudentProfile candidate) {
+    if (_isAnimatingOut) return;
+    const threshold = 95.0;
+    if (_dragOffset.dx > threshold) {
+      _triggerSwipeRight(candidate);
+    } else if (_dragOffset.dx < -threshold) {
+      _triggerSwipeLeft();
+    } else {
+      _animateCardTo(Offset.zero);
+    }
   }
 
   void _openCandidateDetail(StudentProfile profile) {
@@ -155,7 +168,7 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
       builder: (ctx) => Container(
         decoration: const BoxDecoration(
           color: RekanPalette.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
         padding: const EdgeInsets.fromLTRB(22, 12, 22, 26),
         child: SingleChildScrollView(
@@ -165,7 +178,7 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
             children: [
               Center(
                 child: Container(
-                  width: 38,
+                  width: 42,
                   height: 4,
                   decoration: BoxDecoration(
                     color: RekanPalette.borderStrong,
@@ -178,7 +191,7 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
                 children: [
                   RekanAvatarBadge(
                     name: profile.displayName,
-                    size: 54,
+                    size: 56,
                     isOnline: profile.isOnline,
                   ),
                   const SizedBox(width: 14),
@@ -206,34 +219,21 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
                     ),
                   ),
                   if (profile.mbtiBadge != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: RekanPalette.surfaceSubtle,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: RekanPalette.border),
-                      ),
-                      child: Text(
-                        profile.mbtiBadge!,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: RekanPalette.inkSecondary,
-                        ),
-                      ),
+                    _PillTag(
+                      label: profile.mbtiBadge!,
+                      bg: RekanPalette.yellowTint,
+                      fg: RekanPalette.lemonInk,
+                      border: RekanPalette.yellowSoft,
                     ),
                 ],
               ),
               if (profile.projectGoal.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: RekanPalette.lemonTint,
-                    borderRadius: BorderRadius.circular(12),
+                    gradient: RekanPalette.lemonWhiteGradient,
+                    borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: RekanPalette.lemonSoft),
                   ),
                   child: Column(
@@ -251,8 +251,8 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
                       Text(
                         profile.projectGoal,
                         style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
                           color: RekanPalette.lemonInk,
                         ),
                       ),
@@ -272,18 +272,19 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
                 ),
               ],
               if (profile.skills.isNotEmpty) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 const Text(
                   'Keahlian',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: profile.skills
                       .map(
-                        (s) => _TagChip(
+                        (s) => _PillTag(
+                          icon: RekanPalette.iconForSkill(s.skill.name),
                           label: s.skill.name,
                           bg: RekanPalette.blueTint,
                           fg: RekanPalette.blueDark,
@@ -296,10 +297,10 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
               if (profile.accessibilityNotes.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Container(
-                  padding: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: RekanPalette.blueTint,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: Row(
                     children: [
@@ -333,22 +334,16 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
                     },
                     child: Text(isSaved ? 'Tersimpan' : 'Simpan'),
                   ),
-                  const SizedBox(width: 8),
-                  OutlinedButton(
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      widget.onOpenChatWith(profile);
-                    },
-                    child: const Text('Chat'),
-                  ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: FilledButton(
+                    child: RekanGradientButton(
+                      label: 'Chat',
+                      icon: Icons.chat_bubble_rounded,
+                      height: 48,
                       onPressed: () {
                         Navigator.of(ctx).pop();
-                        _openInviteDialog(profile);
+                        widget.onOpenChatWith(profile);
                       },
-                      child: const Text('Ajak'),
                     ),
                   ),
                 ],
@@ -360,117 +355,48 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
     );
   }
 
-  void _openNewDiscussionDialog() {
-    if (widget.courses.isEmpty) return;
-    String selectedCourseId = widget.courses.first.id;
-    final titleCtrl = TextEditingController();
-    final bodyCtrl = TextEditingController();
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-          child: Container(
-            decoration: const BoxDecoration(
-              color: RekanPalette.surface,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Buat Topik Forum Mata Kuliah',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: selectedCourseId,
-                  items: widget.courses
-                      .map(
-                        (c) => DropdownMenuItem(
-                          value: c.id,
-                          child: Text('${c.code} · ${c.name}'),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setSheetState(() => selectedCourseId = v);
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: titleCtrl,
-                  decoration: const InputDecoration(
-                    hintText: 'Judul pertanyaan / topik diskusi',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: bodyCtrl,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    hintText: 'Tulis detail pembahasan mata kuliah...',
-                  ),
-                ),
-                const SizedBox(height: 14),
-                FilledButton(
-                  onPressed: () async {
-                    if (titleCtrl.text.trim().isEmpty ||
-                        bodyCtrl.text.trim().isEmpty) {
-                      return;
-                    }
-                    Navigator.of(ctx).pop();
-                    await widget.onCreateDiscussion(
-                      selectedCourseId,
-                      titleCtrl.text.trim(),
-                      bodyCtrl.text.trim(),
-                    );
-                  },
-                  child: const Text('Terbitkan ke Forum'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final list = _filteredProfiles;
     final activeIndex = list.isEmpty ? 0 : _deckIndex % list.length;
     final activeCandidate = list.isEmpty ? null : list[activeIndex];
+    final nextCandidate = list.length > 1
+        ? list[(activeIndex + 1) % list.length]
+        : null;
+
+    final swipeProgress = (_dragOffset.dx / 130.0).clamp(-1.0, 1.0);
+    final angle = swipeProgress * 0.14;
 
     return RefreshIndicator(
       color: RekanPalette.blue,
       onRefresh: widget.onRefresh,
       child: CustomScrollView(
         slivers: [
-          // Top Header Bar
+          // Top Header Bar with subtle lemon-white wash
           SliverToBoxAdapter(
             child: Container(
-              color: RekanPalette.surface,
+              decoration: const BoxDecoration(
+                gradient: RekanPalette.lemonWhiteGradient,
+                border: Border(
+                  bottom: BorderSide(color: RekanPalette.border, width: 0.8),
+                ),
+              ),
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
               child: Row(
                 children: [
                   const RekanLogo.header(),
                   const Spacer(),
                   InkWell(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(999),
                     onTap: widget.onOpenSearch,
                     child: Container(
-                      width: 40,
-                      height: 40,
+                      width: 42,
+                      height: 42,
                       decoration: BoxDecoration(
-                        color: RekanPalette.surfaceSubtle,
-                        borderRadius: BorderRadius.circular(10),
+                        color: RekanPalette.surface,
+                        shape: BoxShape.circle,
                         border: Border.all(color: RekanPalette.border),
+                        boxShadow: RekanPalette.softShadow,
                       ),
                       child: const Icon(
                         Icons.search_rounded,
@@ -484,13 +410,13 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
             ),
           ),
 
-          // Quick Intent Categories (2x2 clean flat cards using custom vector art)
+          // Smooth rounded Intent Category Pills
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
               child: Row(
                 children: [
-                  _IntentChipTile(
+                  _IntentTile(
                     categoryId: 'all',
                     label: 'Semua',
                     selected: _intentFilter == 'all',
@@ -500,7 +426,7 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
                     }),
                   ),
                   const SizedBox(width: 8),
-                  _IntentChipTile(
+                  _IntentTile(
                     categoryId: 'study',
                     label: 'Study Group',
                     selected: _intentFilter == 'study_group',
@@ -510,7 +436,7 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
                     }),
                   ),
                   const SizedBox(width: 8),
-                  _IntentChipTile(
+                  _IntentTile(
                     categoryId: 'lomba',
                     label: 'Tim Lomba',
                     selected: _intentFilter == 'competition',
@@ -520,7 +446,7 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
                     }),
                   ),
                   const SizedBox(width: 8),
-                  _IntentChipTile(
+                  _IntentTile(
                     categoryId: 'riset',
                     label: 'Riset',
                     selected: _intentFilter == 'research',
@@ -534,7 +460,7 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
             ),
           ),
 
-          // Discovery Deck Header
+          // Section Title + Counter
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
@@ -544,19 +470,29 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
                     child: Text(
                       'Jelajah Rekan Akademik',
                       style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 17.5,
+                        fontWeight: FontWeight.w900,
                         color: RekanPalette.ink,
                       ),
                     ),
                   ),
                   if (list.isNotEmpty)
-                    Text(
-                      '${activeIndex + 1} / ${list.length}',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: RekanPalette.blue,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: RekanPalette.blueTint,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${activeIndex + 1} / ${list.length}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: RekanPalette.blue,
+                        ),
                       ),
                     ),
                 ],
@@ -564,7 +500,7 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
             ),
           ),
 
-          // Swipe / Card Discovery Deck (Academic-first: Goal & Role first, NO photo gallery!)
+          // Interactive Tinder/Bumble-style Stacked Swipe Deck!
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -573,7 +509,7 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
                       padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
                         color: RekanPalette.surface,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(26),
                         border: Border.all(color: RekanPalette.border),
                       ),
                       child: const Text(
@@ -582,208 +518,284 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
                         style: TextStyle(color: RekanPalette.muted),
                       ),
                     )
-                  : _AcademicDeckCard(
-                      profile: activeCandidate,
-                      isSaved: widget.bookmarkedIds.contains(activeCandidate.id),
-                      onOpenDetail: () => _openCandidateDetail(activeCandidate),
-                      onSkip: () => setState(() => _deckIndex++),
-                      onBookmark: () =>
-                          widget.onToggleBookmark(activeCandidate.id),
-                      onInvite: () => _openInviteDialog(activeCandidate),
-                    ),
-            ),
-          ),
-
-          // Quick Bento Shortcuts (matching Re:kan's core modules)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: widget.onOpenSearch,
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: RekanPalette.blue,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: const Row(
+                  : ListenableBuilder(
+                      listenable: RekanAccessibilityController.instance,
+                      builder: (context, _) {
+                        final noSwipeMode = RekanAccessibilityController
+                            .instance
+                            .settings
+                            .effectiveReduceMotion;
+                        return Column(
                           children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Filter Keahlian',
-                                    style: TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: Colors.white,
+                            Stack(
+                              alignment: Alignment.topCenter,
+                              children: [
+                                // Background peeking next card
+                                if (nextCandidate != null)
+                                  Transform.translate(
+                                    offset: const Offset(0, 12),
+                                    child: Transform.scale(
+                                      scale: 0.94,
+                                      child: IgnorePointer(
+                                        child: Opacity(
+                                          opacity: 0.65,
+                                          child: _SwipeAcademicCard(
+                                            profile: nextCandidate,
+                                            swipeProgress: 0,
+                                            onTap: () {},
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    'Cari rekan cocok',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: RekanPalette.blueSoft,
+                                // Foreground card (draggable in normal mode, static in no-swipe disability mode)
+                                GestureDetector(
+                                  onPanUpdate: noSwipeMode
+                                      ? null
+                                      : _onPanUpdate,
+                                  onPanEnd: noSwipeMode
+                                      ? null
+                                      : (details) =>
+                                            _onPanEnd(details, activeCandidate),
+                                  child: Transform.translate(
+                                    offset: noSwipeMode
+                                        ? Offset.zero
+                                        : _dragOffset,
+                                    child: Transform.rotate(
+                                      angle: noSwipeMode ? 0 : angle,
+                                      child: _SwipeAcademicCard(
+                                        profile: activeCandidate,
+                                        swipeProgress: noSwipeMode
+                                            ? 0
+                                            : swipeProgress,
+                                        onTap: () => _openCandidateDetail(
+                                          activeCandidate,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+
+                            if (noSwipeMode) ...[
+                              // Accessible Large No-Swipe Action Buttons
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: _triggerSwipeLeft,
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size.fromHeight(52),
+                                        foregroundColor: RekanPalette.danger,
+                                        backgroundColor:
+                                            RekanPalette.dangerSoft,
+                                        side: const BorderSide(
+                                          color: RekanPalette.danger,
+                                          width: 1.5,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                        ),
+                                      ),
+                                      icon: const Icon(Icons.close_rounded),
+                                      label: const Text(
+                                        'Lewati',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: FilledButton.icon(
+                                      onPressed: () =>
+                                          _triggerSwipeRight(activeCandidate),
+                                      style: FilledButton.styleFrom(
+                                        minimumSize: const Size.fromHeight(52),
+                                        backgroundColor: RekanPalette.deepTeal,
+                                        foregroundColor:
+                                            RekanPalette.lemonVivid,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.chat_bubble_rounded,
+                                      ),
+                                      label: const Text(
+                                        'Chat',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
-                            BentoVectorEmblem(kind: 'bolt', size: 30),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: widget.onOpenCollab,
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: RekanPalette.surface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: RekanPalette.lemonVivid,
-                            width: 1.4,
-                          ),
-                        ),
-                        child: const Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                              const SizedBox(height: 8),
+                              Row(
                                 children: [
-                                  Text(
-                                    'Ruang & Materi',
-                                    style: TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: RekanPalette.ink,
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: () => widget.onToggleBookmark(
+                                        activeCandidate.id,
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size.fromHeight(44),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                        ),
+                                      ),
+                                      icon: Icon(
+                                        widget.bookmarkedIds.contains(
+                                              activeCandidate.id,
+                                            )
+                                            ? Icons.bookmark_rounded
+                                            : Icons.bookmark_border_rounded,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        widget.bookmarkedIds.contains(
+                                              activeCandidate.id,
+                                            )
+                                            ? 'Tersimpan'
+                                            : 'Simpan',
+                                      ),
                                     ),
                                   ),
-                                  SizedBox(height: 2),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: () =>
+                                          _openCandidateDetail(activeCandidate),
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size.fromHeight(44),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.info_outline_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Detail Profil'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              const Text(
+                                'Mode Tombol Besar Aktif · Navigasi tanpa perlu geser kartu',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: RekanPalette.deepTeal,
+                                ),
+                              ),
+                            ] else ...[
+                              // Classic Circular Swipe Action Controls (Left Skip / Bookmark / Info / Right Chat)
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  _RoundActionButton(
+                                    tooltip: 'Lewati',
+                                    icon: Icons.close_rounded,
+                                    size: 56,
+                                    bgColor: RekanPalette.surface,
+                                    borderColor: const Color(0xFFFECACA),
+                                    iconColor: RekanPalette.danger,
+                                    onTap: _triggerSwipeLeft,
+                                  ),
+                                  const SizedBox(width: 14),
+                                  _RoundActionButton(
+                                    tooltip: 'Simpan Bookmark',
+                                    icon:
+                                        widget.bookmarkedIds.contains(
+                                          activeCandidate.id,
+                                        )
+                                        ? Icons.bookmark_rounded
+                                        : Icons.bookmark_border_rounded,
+                                    size: 48,
+                                    bgColor:
+                                        widget.bookmarkedIds.contains(
+                                          activeCandidate.id,
+                                        )
+                                        ? RekanPalette.blueTint
+                                        : RekanPalette.surface,
+                                    borderColor: RekanPalette.blueSoft,
+                                    iconColor: RekanPalette.blue,
+                                    onTap: () => widget.onToggleBookmark(
+                                      activeCandidate.id,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  _RoundActionButton(
+                                    tooltip: 'Detail Profil',
+                                    icon: Icons.info_outline_rounded,
+                                    size: 48,
+                                    bgColor: RekanPalette.surface,
+                                    borderColor: RekanPalette.borderStrong,
+                                    iconColor: RekanPalette.inkSecondary,
+                                    onTap: () =>
+                                        _openCandidateDetail(activeCandidate),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  _RoundActionButton(
+                                    tooltip: 'Chat',
+                                    icon: Icons.chat_bubble_rounded,
+                                    size: 60,
+                                    gradient: RekanPalette.lemonYellowGradient,
+                                    borderColor: RekanPalette.lemonVivid,
+                                    iconColor: RekanPalette.lemonInk,
+                                    onTap: () =>
+                                        _triggerSwipeRight(activeCandidate),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.arrow_back_rounded,
+                                    size: 14,
+                                    color: RekanPalette.danger,
+                                  ),
+                                  SizedBox(width: 4),
                                   Text(
-                                    'Tugas & unduh file',
+                                    'Geser kiri lewati  ·  Geser kanan chat',
                                     style: TextStyle(
                                       fontSize: 11.5,
-                                      color: RekanPalette.lemonDark,
                                       fontWeight: FontWeight.w600,
+                                      color: RekanPalette.muted,
                                     ),
+                                  ),
+                                  SizedBox(width: 4),
+                                  Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 14,
+                                    color: RekanPalette.lemonDark,
                                   ),
                                 ],
                               ),
-                            ),
-                            BentoVectorEmblem(kind: 'rooms', size: 30),
+                            ],
+                            const SizedBox(height: 24),
                           ],
-                        ),
-                      ),
+                        );
+                      },
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // Open Discussion Forum Hub per Course (Abstract §4 & §5)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Forum Diskusi Mata Kuliah',
-                      style: TextStyle(
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w800,
-                        color: RekanPalette.ink,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _openNewDiscussionDialog,
-                    style: TextButton.styleFrom(
-                      foregroundColor: RekanPalette.blue,
-                    ),
-                    child: const Text(
-                      '+ Topik',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
-            sliver: SliverList.separated(
-              itemCount: widget.discussions.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final d = widget.discussions[index];
-                return Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: RekanPalette.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: RekanPalette.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          _TagChip(
-                            label: d.courseCode,
-                            bg: RekanPalette.lemonTint,
-                            fg: RekanPalette.lemonDark,
-                            border: RekanPalette.lemonSoft,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              d.authorName,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: RekanPalette.muted,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        d.title,
-                        style: const TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w800,
-                          color: RekanPalette.ink,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        d.body,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          height: 1.4,
-                          color: RekanPalette.inkSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
             ),
           ),
         ],
@@ -792,8 +804,425 @@ class _RekanDiscoverTabState extends State<RekanDiscoverTab> {
   }
 }
 
-class _IntentChipTile extends StatelessWidget {
-  const _IntentChipTile({
+class _SwipeAcademicCard extends StatelessWidget {
+  const _SwipeAcademicCard({
+    required this.profile,
+    required this.swipeProgress,
+    required this.onTap,
+  });
+
+  final StudentProfile profile;
+  final double swipeProgress; // -1.0 (left) .. 1.0 (right)
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final showRightStamp = swipeProgress > 0.18;
+    final showLeftStamp = swipeProgress < -0.18;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          color: RekanPalette.surface,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(
+            color: showRightStamp
+                ? RekanPalette.lemonVivid
+                : (showLeftStamp ? RekanPalette.danger : RekanPalette.border),
+            width: (showRightStamp || showLeftStamp) ? 2.0 : 1.2,
+          ),
+          boxShadow: RekanPalette.cardShadow,
+        ),
+        child: Stack(
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Top Atmospheric #ECFFB6 -> #D6FB00 -> #00545F Hero Banner
+                RekanAuraBackdrop.hero(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(27),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: RekanPalette.surface,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    RekanPalette.iconForIntent(profile.intent),
+                                    size: 14,
+                                    color: RekanPalette.deepTeal,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    profile.intentLabel.toUpperCase(),
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: RekanPalette.deepTeal,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Spacer(),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.85),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    profile.studyMode == 'online'
+                                        ? Icons.wifi_rounded
+                                        : Icons.location_on_outlined,
+                                    size: 13,
+                                    color: RekanPalette.deepTealDark,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    profile.studyModeLabel,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: RekanPalette.deepTealDark,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.78),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Text(
+                            profile.projectGoal.isNotEmpty
+                                ? profile.projectGoal
+                                : 'Mencari rekan ${profile.intentLabel.toLowerCase()} di bidang ${profile.program}',
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              height: 1.28,
+                              fontWeight: FontWeight.w800,
+                              color: RekanPalette.deepTealDark,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Card Body: Clean Monogram + Campus/Role Icons + Skill Pills with Icons
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          RekanAvatarBadge(
+                            name: profile.displayName,
+                            size: 50,
+                            isOnline: profile.isOnline,
+                            useBlueTone: true,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  profile.displayName,
+                                  style: const TextStyle(
+                                    fontSize: 16.5,
+                                    fontWeight: FontWeight.w900,
+                                    color: RekanPalette.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.school_outlined,
+                                      size: 14,
+                                      color: RekanPalette.muted,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        '${profile.universityShortName.isNotEmpty ? "${profile.universityShortName} · " : ""}${profile.program} · ${profile.semesterLabel}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: RekanPalette.muted,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (profile.mbtiBadge != null)
+                            _PillTag(
+                              label: profile.mbtiBadge!,
+                              bg: RekanPalette.yellowTint,
+                              fg: RekanPalette.lemonInk,
+                              border: RekanPalette.yellowSoft,
+                            ),
+                        ],
+                      ),
+
+                      if (profile.bio.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          profile.bio,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            height: 1.42,
+                            color: RekanPalette.inkSecondary,
+                          ),
+                        ),
+                      ],
+
+                      // Skills with Icons (prominently featured!)
+                      if (profile.skills.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        const Text(
+                          'KEAHLIAN & SKILL',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                            color: RekanPalette.muted,
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        Wrap(
+                          spacing: 7,
+                          runSpacing: 7,
+                          children: profile.skills
+                              .map(
+                                (s) => _PillTag(
+                                  icon: RekanPalette.iconForSkill(s.skill.name),
+                                  label: s.skill.name,
+                                  bg: RekanPalette.blueTint,
+                                  fg: RekanPalette.blueDark,
+                                  border: RekanPalette.blueSoft,
+                                ),
+                              )
+                              .toList(),
+                        ),
+                      ],
+
+                      const SizedBox(height: 14),
+                      // Compact Role & Schedule Info Pills
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 6,
+                        children: [
+                          _MetaIconRow(
+                            icon: Icons.badge_outlined,
+                            text: profile.roleFocus,
+                          ),
+                          _MetaIconRow(
+                            icon: Icons.schedule_rounded,
+                            text: profile.availabilityLabel,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+
+            // Dynamic tilted swipe stamps (dating-app style visual feedback!)
+            if (showRightStamp)
+              Positioned(
+                top: 20,
+                left: 18,
+                child: Opacity(
+                  opacity: swipeProgress.abs().clamp(0.0, 1.0),
+                  child: Transform.rotate(
+                    angle: -math.pi / 14,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: RekanPalette.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: RekanPalette.lemonVivid,
+                          width: 2.5,
+                        ),
+                      ),
+                      child: const Text(
+                        'CHAT',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: RekanPalette.lemonDark,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (showLeftStamp)
+              Positioned(
+                top: 20,
+                right: 18,
+                child: Opacity(
+                  opacity: swipeProgress.abs().clamp(0.0, 1.0),
+                  child: Transform.rotate(
+                    angle: math.pi / 14,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: RekanPalette.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: RekanPalette.danger,
+                          width: 2.5,
+                        ),
+                      ),
+                      child: const Text(
+                        'LEWATI',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: RekanPalette.danger,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RoundActionButton extends StatelessWidget {
+  const _RoundActionButton({
+    required this.tooltip,
+    required this.icon,
+    required this.size,
+    required this.borderColor,
+    required this.iconColor,
+    required this.onTap,
+    this.bgColor,
+    this.gradient,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final double size;
+  final Color borderColor;
+  final Color iconColor;
+  final VoidCallback onTap;
+  final Color? bgColor;
+  final Gradient? gradient;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: gradient == null ? bgColor : null,
+              gradient: gradient,
+              shape: BoxShape.circle,
+              border: Border.all(color: borderColor, width: 1.5),
+              boxShadow: RekanPalette.softShadow,
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, color: iconColor, size: size * 0.45),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MetaIconRow extends StatelessWidget {
+  const _MetaIconRow({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: RekanPalette.lemonDark),
+        const SizedBox(width: 5),
+        Text(
+          text,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: RekanPalette.inkSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _IntentTile extends StatelessWidget {
+  const _IntentTile({
     required this.categoryId,
     required this.label,
     required this.selected,
@@ -810,16 +1239,18 @@ class _IntentChipTile extends StatelessWidget {
     return Expanded(
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(20),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
           decoration: BoxDecoration(
-            color: selected ? RekanPalette.lemonTint : RekanPalette.surface,
-            borderRadius: BorderRadius.circular(12),
+            gradient: selected ? RekanPalette.lemonWhiteGradient : null,
+            color: selected ? null : RekanPalette.surface,
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: selected ? RekanPalette.blue : RekanPalette.border,
               width: selected ? 1.8 : 1.0,
             ),
+            boxShadow: selected ? const [] : RekanPalette.softShadow,
           ),
           child: Column(
             children: [
@@ -843,225 +1274,16 @@ class _IntentChipTile extends StatelessWidget {
   }
 }
 
-class _AcademicDeckCard extends StatelessWidget {
-  const _AcademicDeckCard({
-    required this.profile,
-    required this.isSaved,
-    required this.onOpenDetail,
-    required this.onSkip,
-    required this.onBookmark,
-    required this.onInvite,
-  });
-
-  final StudentProfile profile;
-  final bool isSaved;
-  final VoidCallback onOpenDetail;
-  final VoidCallback onSkip;
-  final VoidCallback onBookmark;
-  final VoidCallback onInvite;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: RekanPalette.surface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onOpenDetail,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: RekanPalette.border, width: 1.2),
-            boxShadow: RekanPalette.cardShadow,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Project Goal Header (Academic-first: Goal & Role BEFORE personal details!)
-              Container(
-                padding: const EdgeInsets.all(13),
-                decoration: BoxDecoration(
-                  color: RekanPalette.lemon,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: RekanPalette.surface,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            profile.intentLabel.toUpperCase(),
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: RekanPalette.blue,
-                            ),
-                          ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          profile.studyModeLabel,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: RekanPalette.lemonInk,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      profile.projectGoal.isNotEmpty
-                          ? profile.projectGoal
-                          : 'Mencari rekan ${profile.intentLabel.toLowerCase()} di bidang ${profile.program}',
-                      style: const TextStyle(
-                        fontSize: 15.5,
-                        height: 1.28,
-                        fontWeight: FontWeight.w900,
-                        color: RekanPalette.lemonInk,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // Identity row with clean Monogram Badge (NO cartoon face!)
-              Row(
-                children: [
-                  RekanAvatarBadge(
-                    name: profile.displayName,
-                    size: 46,
-                    isOnline: profile.isOnline,
-                    useBlueTone: true,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          profile.displayName,
-                          style: const TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w800,
-                            color: RekanPalette.ink,
-                          ),
-                        ),
-                        Text(
-                          '${profile.universityShortName.isNotEmpty ? "${profile.universityShortName} · " : ""}${profile.program} · ${profile.semesterLabel}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: RekanPalette.muted,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (profile.mbtiBadge != null)
-                    _TagChip(
-                      label: profile.mbtiBadge!,
-                      bg: RekanPalette.surfaceSubtle,
-                      fg: RekanPalette.inkSecondary,
-                      border: RekanPalette.border,
-                    ),
-                ],
-              ),
-
-              const SizedBox(height: 12),
-
-              // Skills tags from Supabase (tanpa level)
-              if (profile.skills.isNotEmpty)
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: profile.skills
-                      .take(4)
-                      .map(
-                        (s) => _TagChip(
-                          label: s.skill.name,
-                          bg: RekanPalette.blueTint,
-                          fg: RekanPalette.blueDark,
-                          border: RekanPalette.blueSoft,
-                        ),
-                      )
-                      .toList(),
-                ),
-
-              const SizedBox(height: 10),
-              Text(
-                'Jadwal: ${profile.availabilityLabel} · Fokus: ${profile.roleFocus}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: RekanPalette.muted,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-
-              const SizedBox(height: 14),
-              const Divider(color: RekanPalette.border, height: 1),
-              const SizedBox(height: 12),
-
-              // 3 Explicit Deck Actions: Lewati / Simpan / Ajak Kolaborasi
-              Row(
-                children: [
-                  OutlinedButton(
-                    onPressed: onSkip,
-                    child: const Text('Lewati'),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton(
-                    onPressed: onBookmark,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor:
-                          isSaved ? RekanPalette.blue : RekanPalette.ink,
-                      side: BorderSide(
-                        color: isSaved
-                            ? RekanPalette.blue
-                            : RekanPalette.borderStrong,
-                      ),
-                    ),
-                    child: Text(isSaved ? 'Disimpan' : 'Simpan'),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: onInvite,
-                      child: const Text('Ajak'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TagChip extends StatelessWidget {
-  const _TagChip({
+class _PillTag extends StatelessWidget {
+  const _PillTag({
+    this.icon,
     required this.label,
     required this.bg,
     required this.fg,
     required this.border,
   });
 
+  final IconData? icon;
   final String label;
   final Color bg;
   final Color fg;
@@ -1070,21 +1292,29 @@ class _TagChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: border),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: fg,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 13.5, color: fg),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        ],
       ),
     );
   }
 }
-

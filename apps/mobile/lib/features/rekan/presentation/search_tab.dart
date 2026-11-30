@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/rekan_theme.dart';
 import '../../../core/widgets/rekan_avatar_badge.dart';
 import '../data/rekan_models.dart';
+import 'messages_tab.dart';
 
 /// 03 DISCOVER (Tab 2: Cari) — Direct Academic Search & Skill Filters backed by Supabase.
 class RekanSearchTab extends StatefulWidget {
@@ -14,6 +15,8 @@ class RekanSearchTab extends StatefulWidget {
     required this.onToggleBookmark,
     required this.onSendInvitation,
     required this.onOpenChatWith,
+    this.rooms = const [],
+    this.onAddMemberToRoom,
   });
 
   final List<StudentProfile> profiles;
@@ -24,8 +27,12 @@ class RekanSearchTab extends StatefulWidget {
     StudentProfile target,
     String intent,
     String goalNote,
-  ) onSendInvitation;
+  )
+  onSendInvitation;
   final ValueChanged<StudentProfile> onOpenChatWith;
+  final List<CollaborationRoom> rooms;
+  final Future<void> Function(String roomId, StudentProfile peer)?
+  onAddMemberToRoom;
 
   @override
   State<RekanSearchTab> createState() => _RekanSearchTabState();
@@ -87,8 +94,10 @@ class _RekanSearchTabState extends State<RekanSearchTab> {
           onChanged: (v) => setState(() => _query = v),
           decoration: InputDecoration(
             hintText: 'Cari nama, keahlian, prodi, atau kampus...',
-            prefixIcon:
-                const Icon(Icons.search_rounded, color: RekanPalette.muted),
+            prefixIcon: const Icon(
+              Icons.search_rounded,
+              color: RekanPalette.muted,
+            ),
             suffixIcon: _query.isNotEmpty
                 ? IconButton(
                     icon: const Icon(Icons.clear_rounded, size: 18),
@@ -119,6 +128,12 @@ class _RekanSearchTabState extends State<RekanSearchTab> {
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
+                    showCheckmark: false,
+                    avatar: Icon(
+                      RekanPalette.iconForSkill(s.name),
+                      size: 15,
+                      color: active ? RekanPalette.lemonInk : RekanPalette.blue,
+                    ),
                     label: Text(s.name),
                     selected: active,
                     selectedColor: RekanPalette.lemon,
@@ -129,9 +144,8 @@ class _RekanSearchTabState extends State<RekanSearchTab> {
                           ? RekanPalette.lemonInk
                           : RekanPalette.inkSecondary,
                     ),
-                    onSelected: (_) => setState(
-                      () => _selectedSkillId = active ? null : s.id,
-                    ),
+                    onSelected: (_) =>
+                        setState(() => _selectedSkillId = active ? null : s.id),
                   ),
                 );
               }),
@@ -144,8 +158,8 @@ class _RekanSearchTabState extends State<RekanSearchTab> {
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: RekanPalette.surface,
-              borderRadius: BorderRadius.circular(14),
+              gradient: RekanPalette.lemonWhiteGradient,
+              borderRadius: BorderRadius.circular(24),
               border: Border.all(color: RekanPalette.border),
             ),
             child: const Text(
@@ -158,11 +172,11 @@ class _RekanSearchTabState extends State<RekanSearchTab> {
           ...results.map((peer) {
             final saved = widget.bookmarkedIds.contains(peer.id);
             return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(14),
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: RekanPalette.surface,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(22),
                 border: Border.all(color: RekanPalette.border),
                 boxShadow: RekanPalette.cardShadow,
               ),
@@ -223,51 +237,78 @@ class _RekanSearchTabState extends State<RekanSearchTab> {
                     ),
                   ],
                   if (peer.skills.isNotEmpty) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
-                      children: peer.skills.take(3).map(
-                        (s) => Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: RekanPalette.blueTint,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: RekanPalette.blueSoft),
-                          ),
-                          child: Text(
-                            s.skill.name,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: RekanPalette.blueDark,
+                      children: peer.skills
+                          .take(4)
+                          .map(
+                            (s) => Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: RekanPalette.blueTint,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: RekanPalette.blueSoft,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    RekanPalette.iconForSkill(s.skill.name),
+                                    size: 13,
+                                    color: RekanPalette.blue,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    s.skill.name,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: RekanPalette.blueDark,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ),
-                      ).toList(),
+                          )
+                          .toList(),
                     ),
                   ],
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: () => widget.onOpenChatWith(peer),
-                          child: const Text('Chat 1-1'),
+                          onPressed: () => showAddToGroupSheet(
+                            context,
+                            peer: peer,
+                            rooms: widget.rooms,
+                            onAddMemberToRoom: widget.onAddMemberToRoom,
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          child: const Text(
+                            'Masukan ke Group',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: FilledButton(
-                          onPressed: () => widget.onSendInvitation(
-                            peer,
-                            peer.intent == 'both' ? 'study_group' : peer.intent,
-                            'Halo ${peer.displayName}, yuk kolaborasi bareng!',
-                          ),
-                          child: const Text('Ajak Kolaborasi'),
+                        child: RekanGradientButton(
+                          label: 'Chat',
+                          icon: Icons.chat_bubble_rounded,
+                          height: 44,
+                          onPressed: () => widget.onOpenChatWith(peer),
                         ),
                       ),
                     ],

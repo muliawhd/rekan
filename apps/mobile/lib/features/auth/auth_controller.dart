@@ -50,13 +50,19 @@ class AuthController extends ChangeNotifier {
   bool _disposed = false;
   int get revision => _revision;
 
-  Future<void> restore() async {
+  Future<void> restore({bool silent = false}) async {
     final revision = ++_revision;
     final owner = gateway.userId;
     message = null;
-    screen = owner == null ? unauthenticatedLanding : AuthScreen.checking;
-    if (!_disposed) notifyListeners();
-    if (owner == null) return;
+    if (owner == null) {
+      screen = unauthenticatedLanding;
+      if (!_disposed) notifyListeners();
+      return;
+    }
+    if (!(silent && screen == AuthScreen.authenticated)) {
+      screen = AuthScreen.checking;
+      if (!_disposed) notifyListeners();
+    }
     try {
       final verified = await gateway.verifySession().timeout(
         const Duration(seconds: 20),
@@ -70,6 +76,7 @@ class AuthController extends ChangeNotifier {
       }
     } catch (_) {
       if (_disposed || revision != _revision) return;
+      if (silent && screen == AuthScreen.authenticated) return;
       screen = AuthScreen.sessionError;
       message = 'Sesi belum dapat diverifikasi. Coba lagi atau masuk ulang.';
     }
@@ -128,13 +135,15 @@ class AuthController extends ChangeNotifier {
     if (busy || _disposed) return;
     busy = true;
     ++_revision;
-    screen = AuthScreen.checking;
+    screen = unauthenticatedLanding;
     message = null;
     notifyListeners();
     try {
       await gateway.logout();
       if (_disposed) return;
-      await restore();
+      if (gateway.userId != null) {
+        await restore();
+      }
     } catch (error) {
       if (!_disposed) {
         screen = AuthScreen.sessionError;

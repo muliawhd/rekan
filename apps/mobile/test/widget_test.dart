@@ -36,7 +36,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Memuat ruang kolaborasi...'), findsOneWidget);
+      expect(find.text('Memuat ruang belajar...'), findsOneWidget);
       expect(find.byType(RekanLogo), findsOneWidget);
 
       await tester.pump(const Duration(milliseconds: 250));

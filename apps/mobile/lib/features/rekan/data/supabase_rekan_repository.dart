@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/accessibility/accessibility_controller.dart';
 import 'rekan_models.dart';
 
 /// Contract for all Re:kan academic data backed by Supabase Postgres.
@@ -10,6 +11,7 @@ abstract interface class RekanRepository {
   Future<RekanCatalog> fetchCatalog();
   Future<StudentProfile?> fetchMyProfile();
   Future<StudentProfile> saveMyProfile(ProfileDraftInput input);
+  Future<void> saveAccessibilitySettings(RekanAccessibilitySettings settings);
   Future<List<StudentProfile>> fetchDiscoveryProfiles();
   Future<Set<String>> fetchBookmarkedProfileIds();
   Future<bool> toggleBookmark(String targetProfileId);
@@ -27,6 +29,10 @@ abstract interface class RekanRepository {
     required String intent,
     required String description,
     required String nextSessionLabel,
+  });
+  Future<void> addMemberToRoom({
+    required String roomId,
+    required StudentProfile peer,
   });
   Future<void> toggleTask(String taskId, bool isDone);
   Future<void> addTask({
@@ -69,7 +75,7 @@ class SupabaseRekanRepository implements RekanRepository {
   static const _profileSelect = '''
     id, auth_user_id, display_name, university_id, program, semester,
     intent, role_focus, project_goal, bio, mbti_badge, study_mode,
-    preferred_language, accessibility_notes, visibility,
+    preferred_language, accessibility_notes, accessibility_settings, visibility,
     availability_label, is_online, onboarding_completed,
     universities(id, name, short_name, city),
     profile_courses(courses(id, code, name, category)),
@@ -143,6 +149,8 @@ class SupabaseRekanRepository implements RekanRepository {
           : input.mbtiBadge!.trim().toUpperCase(),
       'study_mode': input.studyMode,
       'accessibility_notes': input.accessibilityNotes.trim(),
+      'accessibility_settings': RekanAccessibilityController.instance.settings
+          .toMap(),
       'visibility': input.visibility,
       'availability_label': input.availabilityLabel.trim().isEmpty
           ? 'Fleksibel'
@@ -161,7 +169,9 @@ class SupabaseRekanRepository implements RekanRepository {
     // Replace selected courses
     await _client.from('profile_courses').delete().eq('profile_id', profileId);
     if (input.courseIds.isNotEmpty) {
-      await _client.from('profile_courses').insert(
+      await _client
+          .from('profile_courses')
+          .insert(
             input.courseIds
                 .map((cid) => {'profile_id': profileId, 'course_id': cid})
                 .toList(),
@@ -171,7 +181,9 @@ class SupabaseRekanRepository implements RekanRepository {
     // Replace selected skills & levels
     await _client.from('profile_skills').delete().eq('profile_id', profileId);
     if (input.skillLevels.isNotEmpty) {
-      await _client.from('profile_skills').insert(
+      await _client
+          .from('profile_skills')
+          .insert(
             input.skillLevels.entries
                 .map(
                   (e) => {
@@ -189,6 +201,23 @@ class SupabaseRekanRepository implements RekanRepository {
       throw StateError('Gagal memuat ulang profil tersimpan.');
     }
     return refreshed;
+  }
+
+  @override
+  Future<void> saveAccessibilitySettings(
+    RekanAccessibilitySettings settings,
+  ) async {
+    final uid = currentUserId;
+    if (uid == null) return;
+    final payload = <String, dynamic>{
+      'accessibility_settings': settings.toMap(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    };
+    final summary = settings.buildNotesSummary();
+    if (summary.isNotEmpty || !settings.enabled) {
+      payload['accessibility_notes'] = summary;
+    }
+    await _client.from('profiles').update(payload).eq('auth_user_id', uid);
   }
 
   @override
@@ -266,20 +295,20 @@ class SupabaseRekanRepository implements RekanRepository {
   }) async {
     final uid = currentUserId;
     if (uid == null) throw StateError('Pengguna belum masuk.');
-    await _client.from('invitations').upsert(
-      {
-        'sender_user_id': uid,
-        'target_profile_id': targetProfileId,
-        'intent': intent,
-        'goal_note': goalNote.trim(),
-        'status': 'pending',
-      },
-      onConflict: 'sender_user_id,target_profile_id',
-    );
+    await _client.from('invitations').upsert({
+      'sender_user_id': uid,
+      'target_profile_id': targetProfileId,
+      'intent': intent,
+      'goal_note': goalNote.trim(),
+      'status': 'pending',
+    }, onConflict: 'sender_user_id,target_profile_id');
   }
 
   @override
-  Future<void> updateInvitationStatus(String invitationId, String status) async {
+  Future<void> updateInvitationStatus(
+    String invitationId,
+    String status,
+  ) async {
     await _client
         .from('invitations')
         .update({'status': status})
@@ -334,6 +363,28 @@ class SupabaseRekanRepository implements RekanRepository {
       'user_id': uid,
       'role': 'owner',
     });
+  }
+
+  @override
+  Future<void> addMemberToRoom({
+    required String roomId,
+    required StudentProfile peer,
+  }) async {
+    final memberUid = peer.authUserId ?? peer.id;
+    await _client.from('room_members').upsert({
+      'room_id': roomId,
+      'user_id': memberUid,
+      'role': 'member',
+    }, onConflict: 'room_id,user_id');
+    final uid = currentUserId;
+    if (uid != null) {
+      await _client.from('room_messages').insert({
+        'room_id': roomId,
+        'sender_user_id': uid,
+        'sender_name': 'Sistem Group',
+        'body': '${peer.displayName} ditambahkan ke group.',
+      });
+    }
   }
 
   @override
@@ -439,4 +490,3 @@ class SupabaseRekanRepository implements RekanRepository {
     });
   }
 }
-
